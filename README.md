@@ -88,3 +88,14 @@ npm test                     # needs DATABASE_URL — the suites TRUNCATE its ta
 - After deploying: sign in on the frontend and check a row appears in
   `analytics_identity`. A `JWT_SECRET` that differs from core's fails nowhere else — identify
   just returns 401, logged as `identify.unauthorized`.
+
+## What goes to the log
+
+The Railway dashboard charts log lines, so `src/ingest/eventLog.ts` writes a few events there as
+well as to the database: one `visit` line per new visit, and a `fe.<event>` line for crashes,
+failed API calls and the booth's steps (`fe.client_error`, `fe.api_failed`, `fe.peer_failed`, …).
+
+- Each line carries `sessionId`, `appVersion` and `isMobile`, plus the props listed for that event.
+  Props that aren't listed are dropped, because the endpoint is public.
+- A resent batch logs nothing twice, and one batch writes at most 30 event lines.
+- To chart another event, add it to `LOGGED_EVENTS`.
