@@ -53,6 +53,23 @@ describe.skipIf(!hasDatabase)('ingest + identify (database)', () => {
       expect(await prisma.analyticsSession.count()).toBe(1)
     })
 
+    it('logs a visit and its events once, however often the batch is resent', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      try {
+        const failed = event('api_failed', { route: '/strips', status: 500 })
+        const body = envelope([event('app_open'), failed])
+        for (let i = 0; i < 3; i++) await post(`${server.url}/v1/b`, body)
+        // A later batch of the same visit: not a new visit, and only its new event is news.
+        await post(`${server.url}/v1/b`, { ...body, events: [failed, event('camera_requested')] })
+        const names = log.mock.calls
+          .map(([line]) => (JSON.parse(String(line)) as { event: string }).event)
+          .filter((name) => name !== 'client_ip.source')
+        expect(names).toEqual(['visit', 'fe.api_failed', 'fe.camera_requested'])
+      } finally {
+        log.mockRestore()
+      }
+    })
+
     it('keeps the good events when one has an unknown name, and counts the reject', async () => {
       const body = envelope([event('click'), event('made_up_event'), event('page_view')], {
         dropped: 4,
