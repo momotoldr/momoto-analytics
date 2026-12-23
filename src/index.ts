@@ -45,10 +45,10 @@ let shuttingDown = false
 
 /**
  * Stop being routed to, finish the requests in flight (each is one short transaction),
- * close the database pool, exit 0. Railway sends SIGTERM to `node` directly — this is PID
+ * close the database pool, exit. Railway sends SIGTERM to `node` directly — this is PID
  * 1, not npm, which would swallow the signal.
  */
-function shutdown(signal: string): void {
+function shutdown(signal: string, exitCode = 0): void {
   if (shuttingDown) return
   shuttingDown = true
   beginDraining()
@@ -60,7 +60,7 @@ function shutdown(signal: string): void {
     prisma
       .$disconnect()
       .catch(() => {})
-      .finally(() => process.exit(0))
+      .finally(() => process.exit(exitCode))
   })
   httpServer.closeIdleConnections()
   setTimeout(() => process.exit(1), SHUTDOWN_HARD_STOP_MS).unref()
@@ -70,7 +70,8 @@ process.on('SIGINT', () => shutdown('SIGINT'))
 process.on('SIGTERM', () => shutdown('SIGTERM'))
 
 // Log and keep serving on a stray rejection; restart (via the platform) on an uncaught
-// exception, where the process may be in an undefined state.
+// exception, where the process may be in an undefined state. That one exits 1, because
+// Railway's default policy only restarts a service that failed.
 process.on('unhandledRejection', (reason) => {
   logger.error('process.unhandled_rejection', {
     err: reason instanceof Error ? reason.message : String(reason),
@@ -78,5 +79,5 @@ process.on('unhandledRejection', (reason) => {
 })
 process.on('uncaughtException', (err) => {
   logger.error('process.uncaught_exception', { err: err.message, stack: err.stack })
-  shutdown('uncaughtException')
+  shutdown('uncaughtException', 1)
 })

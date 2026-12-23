@@ -4,7 +4,8 @@ import express, { Router } from 'express'
 
 import { env } from '../../config/env.js'
 import { parseEnvelope } from '../../ingest/envelope.js'
-import { storeBatch } from '../../ingest/store.js'
+import { logBatch } from '../../ingest/eventLog.js'
+import { storeBatch, type StoredBatch } from '../../ingest/store.js'
 import { clientIp, rateLimitKey } from '../../lib/clientIp.js'
 import { ipPrefix } from '../../lib/ipPrefix.js'
 import { logger } from '../../lib/logger.js'
@@ -62,8 +63,9 @@ ingestRouter.post(
     }
     const { batch } = parsed
 
+    let stored: StoredBatch
     try {
-      await storeBatch(batch, ipPrefix(ip))
+      stored = await storeBatch(batch, ipPrefix(ip))
     } catch (err) {
       // Not the client's fault and not permanent: 503 makes the tracker retry, then keep
       // the batch for later. The product itself never notices.
@@ -72,6 +74,7 @@ ingestRouter.post(
       return
     }
 
+    logBatch(batch, stored.isNewVisit, stored.inserted)
     if (batch.rejected > 0) {
       // Usually an event the frontend added without adding it to `allowlist.ts`.
       logger.warn('ingest.rejected', { count: batch.rejected, unknownNames: batch.unknownNames })
